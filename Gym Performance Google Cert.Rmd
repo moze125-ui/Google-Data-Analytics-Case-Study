@@ -1,0 +1,260 @@
+---
+title: "Gym Performance Google Cert"
+author: "Moeez Ali"
+date: "`r Sys.Date()`"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+### Gym Performance Data Analysis Notebook
+By: Moeez Ali
+
+---
+
+### Google Data Analytics Framework
+ASK\
+PREPARE\
+PROCESS\
+ANALYZE\
+SHARE\
+ACT\
+
+### Summary
+This project analyzes a 200-day personal dataset on fitness to explore patterns in calorie intake, protein intake, steps walked, workout time, and weight. Using summary statistics, time based trends, comparisons in groups, and visualizations on relationships, the goal is to identify how our daily habits and level of activity lead to changes in overall fitness which is measured by weight.
+
+## ASK
+**Question**: What daily fitness and nutrition habits appear to have the strongest relationship with weight over time?
+
+---
+
+## PREPARE
+The [dataset](https://www.kaggle.com/datasets/rishabhagarwal997889/gym-progress-tracking-dataset-200-days) utilized was a public dataset containing daily information about:
+
+**Caloric Intake**\
+**Protein Intake**\
+**Weight(kg)**\
+**Steps Walked**\
+**Workout Duration**\
+
+The dataset is complete, and appropriate for analysis.
+
+---
+
+## PROCESS
+Steps of data preparation included:
+
+* Imported simple packages and loaded them using library()
+```{r tidyverse, echo = FALSE, message = FALSE}
+library('tidyverse')
+library('lubridate')
+library('patchwork')
+```
+* Imported the dataset using read_csv()
+```{r import}
+orig_data <- read_csv('Gym_Progress_Dataset.csv')
+```
+
+* Created time based variables such as month and week_number to show time trend analysis
+```{r week_number}
+orig_data <- orig_data %>%
+  mutate(week_number = week(Day),
+         month = month(Day, label = TRUE))
+```
+* Grouped the data into **100 day intervals** to compare the first half of the time period with the second half
+```{r intervals}
+orig_data <- orig_data %>%
+  mutate(day_groups = case_when(
+    row_number() <= 100 ~ "Days 1-100",
+    row_number() <= 200 ~ "Days 101-200"
+  )) 
+```
+* Created a high-step and low-step category using the median number of steps.
+```{r highlowstepcat}
+orig_data <-orig_data %>%
+  mutate(steps_walked_groups = if_else(
+    Steps_Walked >= median(Steps_Walked, na.rm = TRUE), 
+    "High Step",
+    "Low Step"
+  ))
+```
+
+
+* Aggregated the data into weekly averages for calories, weight, steps, and workout duration to reduce noise in plots.
+```{r weeklyag}
+weekly_calories <- orig_data %>%
+  mutate(Week = floor_date(Day, unit = 'week')) %>%
+  group_by(Week) %>%
+  summarize(avg_calories = mean(Calories_Intake, na.rm = TRUE))
+
+weekly_weight <- orig_data %>%
+  mutate(Week = floor_date(Day, unit = 'week')) %>%
+  group_by(Week) %>%
+  summarize(avg_weight = mean(Weight_kg, na.rm = TRUE))
+
+weekly_steps <- orig_data %>%
+  mutate(Week = floor_date(Day, unit = 'week')) %>%
+  group_by(Week) %>%
+  summarize(avg_steps = mean(Steps_Walked, na.rm = TRUE))
+
+weekly_duration <- orig_data %>%
+  mutate(Week = floor_date(Day, unit = 'week')) %>%
+  group_by(Week) %>%
+  summarize(avg_workout_duration = mean(Workout_Duration_min, na.rm = TRUE))
+```
+* Aggregated weight data into monthly averages to identify long-term patterns
+```{r monthlyag}
+monthly_weight <- orig_data %>%
+  mutate(Month = floor_date(Day, unit = "month")) %>%
+  group_by(Month) %>%
+  summarize(avg_weight = mean(Weight_kg, na.rm = TRUE))
+```
+* Joined weekly summary tables to compare weekly averages of calories, workout time, and steps against average weekly weight
+```{r joinedtables}
+weekly_calories_weight <- weekly_calories %>%
+  inner_join(weekly_weight, by = "Week")
+
+weekly_steps_weight <- weekly_steps %>%
+  inner_join(weekly_weight, by = "Week")
+
+weekly_duration_weight <- weekly_duration %>%
+  inner_join(weekly_weight, by  = "Week")
+```
+* Created a numeric version of the dataset to calculate correlations between fitness variables
+```{r correlations}
+numeric_data <- orig_data %>%
+  select(Weight_kg, Calories_Intake, Protein_Intake_g, Workout_Duration_min, Steps_Walked)
+
+correlation_table <- cor(numeric_data, use = "complete.obs")
+```
+
+---
+
+## ANALYZE
+Analysis focused on any variables that were potentially related to weight change over time. To reduce oscillation and short-term noise, weekly averages were used for calories, steps, workout time, and weight before using them for comparison.
+```{r relations, echo = FALSE, message = FALSE}
+p1 <- ggplot(data = weekly_calories_weight)+
+  geom_point(mapping = aes(x = avg_calories, y = avg_weight))+
+  geom_smooth(mapping = aes(x = avg_calories, y = avg_weight))+
+  labs(title = "Calories vs Weight")
+
+p2 <-ggplot(data = weekly_steps_weight)+
+  geom_point(mapping = aes(x = avg_steps, y = avg_weight))+
+  geom_smooth(mapping = aes(x = avg_steps, y = avg_weight))+
+  labs(title = "Steps vs Weight")
+
+p3 <-ggplot(data = weekly_duration_weight)+
+  geom_point(mapping = aes(x = avg_workout_duration, y = avg_weight))+
+  geom_smooth(mapping = aes(x = avg_workout_duration, y = avg_weight))+
+  labs(title  = "Workout Time vs Weight")
+
+p1/(p2+p3)
+```
+These plots suggest that weekly average calories, steps, and workout duration alone do not show a strong linear relationship with weekly average weight. The points are scattered in all of the graphs, which is likely due to many factors rather than one variable. Additionally, this may reflect the limitations of the dataset since the analysis is only based on 200 days from a single individual. Although the graphs do not show a clear correlation, they are useful in the sense that weight change is more complex than one simple variable.
+
+---
+
+Next, variables were analyzed over time in 100 day intervals, compared with weight over time in the same interval. Caloric intake, amount of steps, and workout duration compared to weight over time were used as these factors may directly affect changes in weight over time.
+
+These plots suggest that caloric intake alone does not fully explain change in weight over time.
+
+In the "Weight Fluctuations in 100 Day Intervals" plot, at the end of the first interval, we can see a dip in weight, along with a dip in weight in the second interval.
+
+```{r weightovertime, echo = FALSE, message = FALSE}
+ggplot(data = orig_data)+
+  geom_smooth(mapping = aes(x = Day, y = Weight_kg, color = day_groups))+
+  labs(title = "Weight Fluctuations in 100 Day Intervals")
+```
+
+Additionally, we can see a trend in the "Calorie Intake in 100 Day Intervals" plot. Although there was a decrease in weight in the end of both intervals, there was a relative increase in caloric intake at the end of both intervals, suggesting caloric intake alone does not impact weight.
+
+```{r caloricintakeovertime, echo = FALSE, message = FALSE}
+ggplot(data = orig_data)+
+  geom_smooth(mapping = aes(x = Day, y = Calories_Intake, color = day_groups))+
+  labs(title = "Calorie Intake in 100 Day Intervals")
+```
+
+
+With that in mind, we can see that in both "Steps Walked Over Intervals in 100 days", and "Workout Duration Over Time in 100 Day Intervals", there was a large increase in activity at the end of both intervals, which most likely is the reasoning for the drop in weight.
+
+```{r combinedplots, echo = FALSE, message = FALSE}
+g2 <- ggplot(data = orig_data)+
+  geom_smooth(mapping = aes(x = Day, y = Steps_Walked, color = day_groups))+
+  labs(title = "Steps Walked Over Intervals of 100 Days")
+
+g1 <- ggplot(data = orig_data)+
+  geom_smooth(mapping = aes(x = Day, y = Workout_Duration_min, color = day_groups))+
+  labs(title = "Workout Duration Over Time in 100 Day Intervals")
+
+g1/g2
+```
+
+
+To support the trends seen in the previous plots, a summary was created to compare the first 100 days to the second 100 days. This shows if there were any meaningful differences between the variables in the two periods of time.
+
+```{r periodsummaries}
+day_group_summary <- orig_data %>%
+  group_by(day_groups) %>%
+  summarize(
+    avg_weight = mean(Weight_kg, na.rm = TRUE),
+    avg_calories = mean(Calories_Intake, na.rm = TRUE),
+    avg_protein = mean(Protein_Intake_g, na.rm = TRUE),
+    avg_steps = mean(Steps_Walked, na.rm = TRUE),
+    avg_workout_time = mean(Workout_Duration_min, na.rm = TRUE)
+  )
+
+day_group_summary
+```
+
+The summary table shows that there is no major differences between the first and second interval. While small changes may be present, overall averages remain steady, suggesting that the individuals patterns were fairly consistent over time
+
+To dig deeper into our analysis, high-step and low-step intervals were created to notice the differences between them.
+
+
+```{r stepscomparisonplots, echo = FALSE, message = FALSE}
+ggplot(data = orig_data) +
+  geom_boxplot(mapping = aes(x = steps_walked_groups, y = Weight_kg, color = steps_walked_groups)) +
+  labs(
+    title = "Weight on High-Step vs Low-Step Days",
+    x = "Step Group",
+    y = "Weight (kg)"
+  )
+```
+
+
+The data suggests that during high-step days, weight stayed in a more compact range compared to low-step days. Although this may be true, the range stayed relatively the same which reinforces that no single variable alone can influence significant weight change.
+
+
+To look at the data from a broader time perspective, monthly average weight was analyzed to identify any larger long term weight changes in the 200 day period.
+
+```{r monthweight, echo = FALSE, message = FALSE}
+ggplot(data = monthly_weight)+
+  geom_line(mapping = aes(x = Month, y = avg_weight))+
+  geom_point(mapping = aes(x = Month, y = avg_weight))+
+  labs(title = "Average Weight by Month")+
+  coord_cartesian(ylim = c(65, 75))
+```
+
+
+Similarly in this plot, we can see there is no significant change in weight over the months. There was a small spike in month 6 of about 1.5kg(~3 lbs) that was seen, which returns to a consistent weight on wards. This also supports the previous findings seen in our analysis.
+
+---
+
+## SHARE
+* No single variable showed a strong relationship with weight over time
+* The results suggest that weight change is influenced by multiple factors, not one alone
+* The 100 day intervals and summary table showed that habits stayed consistent over the 200 day period
+* Overall, the dataset is a product of steady fitness patterns rather than major changes in weight over time
+
+
+---
+
+## ACT
+* Future analysis should include a longer period of time to identify long-term patterns
+* Additional variables such as sleep and RPE during workout should be tracked to better understand changes in weight
+* Weekly and monthly averages should continue to be used as they provide insight in intervals that can be compared
+* This analysis suggests that only focusing on one variable should not be prioritized as it is not enough to explain weight change
+
+
